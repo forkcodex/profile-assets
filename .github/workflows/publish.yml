@@ -1,0 +1,172 @@
+name: Publish assets
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**']
+  schedule:
+    - cron: '23 20 * * *'
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: 'Blank to check, latest to resume, or an archived full SHA to restore and hold'
+        type: string
+
+concurrency:
+  group: publish-assets
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Check and save upstream list
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REQUESTED_REVISION: ${{ inputs.revision }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          from pathlib import Path
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          repository = 'ACL4SSR/ACL4SSR'
+          source_path = 'Clash/Ruleset/ProxyGFWlist.list'
+          baseline = 'c3df0d4673d8adf41aa911174332814b9dc73464'
+          baseline_sha = 'b18f77ebbd9950d36745fd1d1910f19ae72d12ff358efec5ba1fc7115123a5a9'
+          license_sha = '7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297'
+          max_bytes = 2 * 1024 * 1024
+          sha_pattern = re.compile(r'[0-9a-f]{40}')
+          rule_pattern = re.compile(
+              r'(?:DOMAIN-SUFFIX,(?:gle|goog|google)|'
+              r'DOMAIN(?:-SUFFIX)?,[a-z0-9_*?]*[a-z0-9][a-z0-9_.*?-]*\.[a-z0-9-]*[a-z0-9])',
+              re.IGNORECASE | re.ASCII,
+          )
+          docs = Path('docs')
+          versions = docs / 'versions'
+          current = docs / 'general.list'
+          manifest = docs / 'general.json'
+          license_file = versions / 'CC-BY-SA-4.0.txt'
+
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def download(url):
+              request = Request(url, headers={'User-Agent': 'profile-assets'})
+              with urlopen(request, timeout=30) as response:
+                  data = response.read(max_bytes + 1)
+              if not data or len(data) > max_bytes:
+                  raise ValueError('Unexpected download size')
+              return data
+
+          def parse(data):
+              rows = [
+                  line.strip() for line in data.decode('utf-8-sig').splitlines()
+                  if line.strip() and not line.lstrip().startswith('#')
+              ]
+              if not rows or any(not rule_pattern.fullmatch(row) or '..' in row for row in rows):
+                  raise ValueError('Expected a non-empty domain list')
+              return set(rows)
+
+          def snapshot(revision):
+              if not sha_pattern.fullmatch(revision):
+                  raise ValueError('Expected a full upstream commit SHA')
+              return versions / f'general-{revision}.list'
+
+          def sync():
+              version = json.loads(manifest.read_text()) if manifest.exists() else None
+              requested = os.environ.get('REQUESTED_REVISION', '').strip()
+              if version and os.environ['EVENT_NAME'] == 'push':
+                  return
+              if version and version['held'] and not requested:
+                  print('Keeping the restored version')
+                  return
+
+              held = bool(requested and requested != 'latest')
+              if held:
+                  revision = requested
+                  data = snapshot(revision).read_bytes()
+              elif not version:
+                  revision = baseline
+                  data = download(f'https://raw.githubusercontent.com/{repository}/{revision}/{source_path}')
+                  if digest(data) != baseline_sha:
+                      raise ValueError('Initial list checksum mismatch')
+              else:
+                  query = urlencode({'path': source_path, 'per_page': 1})
+                  response = download(f'https://api.github.com/repos/{repository}/commits?{query}')
+                  revision = json.loads(response)[0]['sha']
+                  snapshot(revision)
+                  if revision == version['revision'] and not version['held']:
+                      if digest(current.read_bytes()) != version['sha256']:
+                          raise ValueError('Current list checksum mismatch')
+                      print('Upstream list unchanged')
+                      return
+                  data = download(f'https://raw.githubusercontent.com/{repository}/{revision}/{source_path}')
+
+              rules = parse(data)
+              if version and not held:
+                  previous = current.read_bytes()
+                  if digest(previous) != version['sha256']:
+                      raise ValueError('Current list checksum mismatch')
+                  existing = parse(previous)
+                  added, removed = len(rules - existing), len(existing - rules)
+                  print(f'{added} added, {removed} removed')
+                  if max(added, removed) * 5 > len(existing):
+                      raise ValueError('Domain list changed by more than 20%')
+              archive = snapshot(revision)
+              if archive.exists() and archive.read_bytes() != data:
+                  raise ValueError('Archived snapshot differs')
+              if not license_file.exists():
+                  license_data = download(f'https://raw.githubusercontent.com/{repository}/{baseline}/LICENCE')
+                  if digest(license_data) != license_sha:
+                      raise ValueError('License checksum mismatch')
+                  versions.mkdir(parents=True, exist_ok=True)
+                  license_file.write_bytes(license_data)
+              archive.write_bytes(data)
+              current.write_bytes(data)
+              metadata = {
+                  'source': f'https://github.com/{repository}/blob/{revision}/{source_path}',
+                  'revision': revision,
+                  'sha256': digest(data),
+                  'rule_count': len(rules),
+                  'license': 'CC-BY-SA-4.0',
+                  'license_file': 'versions/CC-BY-SA-4.0.txt',
+                  'snapshot': archive.relative_to(docs).as_posix(),
+                  'held': held,
+              }
+              manifest.write_text(json.dumps(metadata, indent=2) + '\n')
+              print(f'{revision[:12]} with {len(rules)} domains ready')
+
+          sync()
+          PY
+
+      - name: Record updated files
+        run: |
+          git add -- docs/general.list docs/general.json docs/versions
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Refresh published assets"
+            git push origin HEAD:main
+          fi
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+      - uses: actions/deploy-pages@v4
+        id: deployment

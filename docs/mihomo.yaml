@@ -1,0 +1,76 @@
+﻿# Generated from the public policy.
+proxies: []
+
+proxy-groups:
+  - name: 节点
+    type: select
+    include-all: true
+    empty-fallback: REJECT
+  - name: 代理
+    type: select
+    proxies: [节点]
+  - name: AI
+    type: select
+    proxies: [节点, DIRECT]
+  - name: 流媒体
+    type: select
+    proxies: [节点, DIRECT]
+  - name: 广告
+    type: select
+    proxies: [REJECT, DIRECT]
+  - name: 默认
+    type: select
+    proxies: [DIRECT, 代理]
+
+rule-providers:
+  ads:
+    type: http
+    behavior: classical
+    format: text
+    url: https://forkcodex.github.io/profile-assets/ads.list
+    path: ./ruleset/CXAGENT-ads.list
+    interval: 86400
+    proxy: DIRECT
+  ai:
+    type: http
+    behavior: classical
+    format: text
+    url: https://forkcodex.github.io/profile-assets/ai.list
+    path: ./ruleset/CXAGENT-ai.list
+    interval: 86400
+    proxy: DIRECT
+  media:
+    type: http
+    behavior: classical
+    format: text
+    url: https://forkcodex.github.io/profile-assets/media.list
+    path: ./ruleset/CXAGENT-media.list
+    interval: 86400
+    proxy: DIRECT
+  general:
+    type: http
+    behavior: classical
+    format: text
+    url: https://forkcodex.github.io/profile-assets/general.list
+    path: ./ruleset/CXAGENT-general.list
+    interval: 86400
+    proxy: DIRECT
+
+rules:
+  # Prepend device-specific direct rules locally.
+  - DOMAIN,localhost,DIRECT
+  - DOMAIN-SUFFIX,local,DIRECT
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,169.254.0.0/16,DIRECT,no-resolve
+  - IP-CIDR6,::1/128,DIRECT,no-resolve
+  - IP-CIDR6,fc00::/7,DIRECT,no-resolve
+  - IP-CIDR6,fe80::/10,DIRECT,no-resolve
+  - RULE-SET,ads,广告
+  - RULE-SET,ai,AI
+  - RULE-SET,media,流媒体
+  - RULE-SET,general,代理
+  - GEOIP,CN,DIRECT
+  - MATCH,默认
