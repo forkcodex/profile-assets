@@ -1,0 +1,10 @@
+{
+  "source": "https://github.com/ACL4SSR/ACL4SSR/blob/c3df0d4673d8adf41aa911174332814b9dc73464/Clash/Ruleset/ProxyGFWlist.list",
+  "revision": "c3df0d4673d8adf41aa911174332814b9dc73464",
+  "sha256": "b18f77ebbd9950d36745fd1d1910f19ae72d12ff358efec5ba1fc7115123a5a9",
+  "rule_count": 4421,
+  "license": "CC-BY-SA-4.0",
+  "license_file": "versions/CC-BY-SA-4.0.txt",
+  "snapshot": "versions/general-c3df0d4673d8adf41aa911174332814b9dc73464.list",
+  "held": false
+}

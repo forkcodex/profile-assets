@@ -1,0 +1,42 @@
+# Generated from the public policy.
+proxies: []
+
+proxy-groups:
+  - name: 节点
+    type: select
+    include-all: true
+    empty-fallback: REJECT
+  - name: 代理
+    type: select
+    proxies: [节点]
+  - name: AI
+    type: select
+    proxies: [节点, DIRECT]
+  - name: 流媒体
+    type: select
+    proxies: [节点, DIRECT]
+  - name: 广告
+    type: select
+    proxies: [REJECT, DIRECT]
+  - name: 默认
+    type: select
+    proxies: [DIRECT, 代理]
+
+rules:
+  # Prepend device-specific direct rules locally.
+  - DOMAIN,localhost,DIRECT
+  - DOMAIN-SUFFIX,local,DIRECT
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,169.254.0.0/16,DIRECT,no-resolve
+  - IP-CIDR6,::1/128,DIRECT,no-resolve
+  - IP-CIDR6,fc00::/7,DIRECT,no-resolve
+  - IP-CIDR6,fe80::/10,DIRECT,no-resolve
+  # include ads.list
+  # include ai.list
+  # include media.list
+  # include general.list
+  - GEOIP,CN,DIRECT
+  - MATCH,默认
