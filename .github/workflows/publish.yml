@@ -37,6 +37,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           REQUESTED_REVISION: ${{ inputs.revision }}
+          UPSTREAM_API_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PY'
           import hashlib
@@ -68,8 +69,10 @@ jobs:
           def digest(data):
               return hashlib.sha256(data).hexdigest()
 
-          def download(url):
+          def download(url, *, token=None):
               request = Request(url, headers={'User-Agent': 'profile-assets'})
+              if token:
+                  request.add_unredirected_header('Authorization', f'Bearer {token}')
               with urlopen(request, timeout=30) as response:
                   data = response.read(max_bytes + 1)
               if not data or len(data) > max_bytes:
@@ -110,7 +113,10 @@ jobs:
                       raise ValueError('Initial list checksum mismatch')
               else:
                   query = urlencode({'path': source_path, 'per_page': 1})
-                  response = download(f'https://api.github.com/repos/{repository}/commits?{query}')
+                  token = os.environ.get('UPSTREAM_API_TOKEN')
+                  if not token:
+                      raise ValueError('Missing Actions token for upstream query')
+                  response = download(f'https://api.github.com/repos/{repository}/commits?{query}', token=token)
                   revision = json.loads(response)[0]['sha']
                   snapshot(revision)
                   if revision == version['revision'] and not version['held']:
