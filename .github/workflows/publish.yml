@@ -17,6 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
+  actions: read
   contents: write
   pages: write
   id-token: write
@@ -167,15 +168,73 @@ jobs:
         run: python3 tools/render_profiles.py
 
       - name: Record updated files
+        id: record
         run: |
           git add -- docs/general.list docs/general.json docs/versions docs/mihomo.yaml docs/shadowrocket.conf
           if ! git diff --cached --quiet; then
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Refresh published assets"
             git push origin HEAD:main
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Compare published files with Pages
+        id: check
+        if: github.event_name != 'push' && inputs.revision == '' && steps.record.outputs.changed != 'true'
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from urllib.parse import quote
+          from urllib.request import urlopen
+
+          docs = Path('docs')
+          meta = json.loads((docs / 'general.json').read_bytes())
+          files = {p for p in docs.iterdir() if p.is_file()}
+          files.update(docs / meta[key] for key in ('snapshot', 'license_file'))
+          for path in sorted(files):
+              name = path.relative_to(docs).as_posix()
+              data = path.read_bytes()
+              url = 'https://forkcodex.github.io/profile-assets/' + quote(name)
+              try:
+                  with urlopen(url, timeout=8) as response:
+                      if response.status == 200 and response.read(len(data) + 1) == data:
+                          continue
+              except OSError:
+                  print('Pages check unavailable')
+              print(f'Redeploying because Pages could not be verified: {name}')
+              break
+          else:
+              print(f'Pages matches all {len(files)} current files. Skipping deployment.')
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                  print('synced=true', file=output)
+          PY
+
       - uses: actions/upload-pages-artifact@v4
+        id: upload
+        if: steps.check.outputs.synced != 'true'
         with:
           path: docs
+
+      - name: Wait for this upload to appear in Actions
+        if: steps.check.outputs.synced != 'true'
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]] || exit 1
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages"
+          for delay in 2 3 5 10 15 20; do
+            sleep "$delay"
+            if timeout 8s gh api "$endpoint" | jq -e --arg id "$ARTIFACT_ID" 'any(.artifacts[]; (.id | tostring) == $id and .name == "github-pages" and .expired == false)' >/dev/null; then
+              echo "Confirmed github-pages artifact $ARTIFACT_ID"
+              exit 0
+            fi
+            echo "Waiting for artifact $ARTIFACT_ID"
+          done
+          echo "::error::Upload $ARTIFACT_ID was not visible in this run in time"
+          exit 1
+
       - uses: actions/deploy-pages@v4
+        if: steps.check.outputs.synced != 'true'
         id: deployment
