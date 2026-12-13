@@ -189,7 +189,7 @@ jobs:
 
           docs = Path('docs')
           meta = json.loads((docs / 'general.json').read_bytes())
-          files = {p for p in docs.iterdir() if p.is_file()}
+          files = {p for p in docs.iterdir() if p.is_file() and not p.name.startswith('.')}
           files.update(docs / meta[key] for key in ('snapshot', 'license_file'))
           for path in sorted(files):
               name = path.relative_to(docs).as_posix()
