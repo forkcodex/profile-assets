@@ -8,8 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'docs'
 TEMPLATES = ROOT / 'templates'
-GROUPS = {'ads': '广告', 'ai': 'AI', 'media': '流媒体', 'general': '代理'}
-INCLUDE = re.compile(r'^( *)# include (ads|ai|media|general)\.list$', re.MULTILINE)
+GROUPS = {'ads': '广告', 'ai': 'AI', 'media': '流媒体', 'apple-cn': '苹果大陆', 'general': '代理'}
+INCLUDE = re.compile(r'^( *)# include (ads|ai|media|apple-cn|general)\.list$', re.MULTILINE)
 IP_TYPES = {'IP-CIDR', 'IP-CIDR6'}
 RULE_TYPES = IP_TYPES | {'DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'PROCESS-NAME', 'URL-REGEX'}
 
@@ -48,7 +48,7 @@ def with_policy(row, policy):
 def render(filename, encoding, rules):
     template = (TEMPLATES / filename).read_text(encoding='utf-8')
     if [match[2] for match in INCLUDE.finditer(template)] != list(GROUPS):
-        raise ValueError(f'{filename} must include the four rule lists in policy order')
+        raise ValueError(f'{filename} must include all rule lists in policy order')
     if re.search(r'https?://|RULE-SET,|^rule-providers:', template, re.MULTILINE):
         raise ValueError(f'{filename} still contains a remote rule reference')
     mihomo = filename.endswith('.yaml')

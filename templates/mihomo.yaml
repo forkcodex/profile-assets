@@ -15,6 +15,9 @@ proxy-groups:
   - name: 流媒体
     type: select
     proxies: [节点, DIRECT]
+  - name: 苹果大陆
+    type: select
+    proxies: [DIRECT, 代理]
   - name: 广告
     type: select
     proxies: [REJECT, DIRECT]
@@ -37,6 +40,7 @@ rules:
   # include ads.list
   # include ai.list
   # include media.list
+  # include apple-cn.list
   # include general.list
   - GEOIP,CN,DIRECT
   - MATCH,默认
