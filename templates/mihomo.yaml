@@ -2,19 +2,19 @@
 proxies: []
 
 proxy-groups:
-  - name: 节点
-    type: select
-    include-all: true
-    empty-fallback: REJECT
   - name: 代理
     type: select
-    proxies: [节点]
+    proxies: []
+    include-all-proxies: true
+    empty-fallback: REJECT
   - name: AI
     type: select
-    proxies: [节点, DIRECT]
+    proxies: [代理, DIRECT]
+    include-all-proxies: true
   - name: 流媒体
     type: select
-    proxies: [节点, DIRECT]
+    proxies: [代理, DIRECT]
+    include-all-proxies: true
   - name: 苹果大陆
     type: select
     proxies: [DIRECT, 代理]
@@ -24,6 +24,7 @@ proxy-groups:
   - name: 默认
     type: select
     proxies: [DIRECT, 代理]
+    include-all-proxies: true
 
 rules:
   # Prepend device-specific direct rules locally.
